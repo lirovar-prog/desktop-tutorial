@@ -7,6 +7,8 @@ HEIGHT = 600
 FPS = 60
 CAR_HEIGHT = 110
 ANGLE_OFFSET = 180
+GAME_TIME = 5000
+
 
 def load_car(path):
     img = pygame.image.load(path).convert_alpha()
@@ -19,13 +21,15 @@ def load_car(path):
     size = (round(img.get_width() * k), CAR_HEIGHT)
     return pygame.transform.smoothscale(img, size)
 
+
 def load_sound(path, volume=0.6):
     try:
         sound = pygame.mixer.Sound(path)
         sound.set_volume(volume)
         return sound
     except (pygame.error, FileNotFoundError):
-        return None    
+        return None
+
 
 def load_bigcar(path):
     try:
@@ -43,14 +47,15 @@ def load_bigcar(path):
     size = (round(img.get_width() * k), target_height)
     return pygame.transform.smoothscale(img, size)
 
+
 class Player(pygame.sprite.Sprite):
     def __init__(self, x, y):
         super().__init__()
         self.original = load_car(r"C:\Users\User\Pictures\сам соханил\машинки.png")
         self.image = self.original
         self.rect = self.image.get_rect(center=(x, y))
-        self.speed=6
-        self.boost_speed=9
+        self.speed = 6
+        self.boost_speed = 9
         self.angle = ANGLE_OFFSET
         self.direction = pygame.math.Vector2(0, -1)
         self.dash_speed = 28
@@ -104,6 +109,7 @@ class Player(pygame.sprite.Sprite):
         self.rect = self.image.get_rect(center=center)
         self.rect.clamp_ip(pygame.display.get_surface().get_rect())
 
+
 class Game:
     def __init__(self):
         pygame.init()
@@ -118,9 +124,10 @@ class Game:
         self.clock = pygame.time.Clock()
         self.font = pygame.font.SysFont("arial", 28)
         self.big_font = pygame.font.SysFont("arial", 56, bold=True)
-        self.start_time = pygame.time.get_ticks()
-        self.score = 0
         self.is_running = True
+        self.invincible_time = 1500
+        self.game_time = GAME_TIME
+
         self.enemies = pygame.sprite.Group()
         self.player = Player(WIDTH // 2, HEIGHT // 2)
         self.all_sprites = pygame.sprite.Group(self.player)
@@ -129,38 +136,129 @@ class Game:
             enemy = Enemy(self.enemies)
             self.all_sprites.add(enemy)
             self.enemies.add(enemy)
-    def show_game_over(self):
-        text = self.big_font.render("GAME OVER", True, (255, 80, 80))
+
+        self.reset()
+
+    def reset(self):
+        self.score = 0
+        self.lives = 3
+        self.last_hit = -10000
+        self.start_time = pygame.time.get_ticks()
+        self.player.rect.center = (WIDTH // 2, HEIGHT // 2)
+        self.player.is_dashing = False
+        for enemy in self.enemies:
+            enemy.reset_position()
+            enemy.passed = False
+
+    def show_menu(self):
+        in_menu = True
+        input_text = str(self.game_time // 1000)
+        while in_menu:
+            for event in pygame.event.get():
+                if event.type == pygame.QUIT:
+                    pygame.quit()
+                    sys.exit()
+                elif event.type == pygame.KEYDOWN:
+                    if event.key == pygame.K_RETURN:
+                        if input_text and int(input_text) > 0:
+                            self.game_time = int(input_text) * 1000
+                            in_menu = False
+                    elif event.key == pygame.K_ESCAPE:
+                        pygame.quit()
+                        sys.exit()
+                    elif event.key == pygame.K_BACKSPACE:
+                        input_text = input_text[:-1]
+                    elif event.unicode.isdecimal() and len(input_text) < 3:
+                        input_text += event.unicode
+
+            self.screen.fill((40, 44, 52))
+            title = self.big_font.render("PYGAME GAME", True, (255, 255, 255))
+            prompt_text = self.font.render(
+                'Сколько секунд будете играть?', True, (255, 255, 255))
+            number = self.big_font.render(input_text or "_", True, (255, 220, 80))
+            hint = self.font.render("ENTER - играть", True, (200, 200, 200))
+            exit_hint = self.font.render("ESC - выход", True, (200, 200, 200))
+
+            box = pygame.Rect(0, 0, 160, 70)
+            box.center = (WIDTH // 2, HEIGHT // 2 + 30)
+
+            self.screen.blit(title, title.get_rect(center=(WIDTH // 2, HEIGHT // 2 - 110)))
+            self.screen.blit(prompt_text, prompt_text.get_rect(center=(WIDTH // 2, HEIGHT // 2 - 40)))
+            pygame.draw.rect(self.screen, (255, 255, 255), box, 2)
+            self.screen.blit(number, number.get_rect(center=box.center))
+            self.screen.blit(hint, hint.get_rect(center=(WIDTH // 2, HEIGHT // 2 + 100)))
+            self.screen.blit(exit_hint, exit_hint.get_rect(center=(WIDTH // 2, HEIGHT // 2 + 140)))
+            pygame.display.flip()
+            self.clock.tick(FPS)
+
+    def show_game_over(self, title="GAME OVER", color=(255, 80, 80)):
+        text = self.big_font.render(title, True, color)
         score_text = self.font.render(f"Счёт: {self.score}", True, (255, 255, 255))
         self.screen.blit(text, text.get_rect(center=(WIDTH // 2, HEIGHT // 2 - 30)))
         self.screen.blit(score_text, score_text.get_rect(center=(WIDTH // 2, HEIGHT // 2 + 30)))
         pygame.display.flip()
         pygame.time.wait(2500)
+
     def run(self):
+        while True:
+            self.show_menu()
+            self.reset()
+            self.play()
+
+    def play(self):
+        self.is_running = True
         while self.is_running:
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
-                    self.is_running = False
+                    pygame.quit()
+                    sys.exit()
                 elif event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
                     self.is_running = False
+
             self.all_sprites.update()
-            self.score = (pygame.time.get_ticks() - self.start_time) // 100
-            if pygame.sprite.spritecollide(self.player, self.enemies, False, pygame.sprite.collide_mask):
-                self.show_game_over()
+            now = pygame.time.get_ticks()
+            time_left = self.game_time - (now - self.start_time)
+
+            for enemy in self.enemies:
+                if enemy.passed:
+                    self.score += 1
+                    enemy.passed = False
+
+            if time_left <= 0:
+                self.show_game_over("ВРЕМЯ ВЫШЛО!", (80, 255, 120))
                 self.is_running = False
+                continue
+
+            invincible = now - self.last_hit < self.invincible_time
+            hit = pygame.sprite.spritecollide(
+                self.player, self.enemies, False, pygame.sprite.collide_mask)
+            if hit and not invincible:
+                self.lives -= 1
+                self.last_hit = now
+                if self.lives <= 0:
+                    self.show_game_over()
+                    self.is_running = False
+
             self.screen.fill((40, 44, 52))
-            self.all_sprites.draw(self.screen)
+            self.enemies.draw(self.screen)
+            if not invincible or (now // 100) % 2 == 0:
+                self.screen.blit(self.player.image, self.player.rect)
+
             score_text = self.font.render(f"Счёт: {self.score}", True, (255, 255, 255))
+            lives_text = self.font.render(f"Жизни: {self.lives}", True, (255, 255, 255))
             self.screen.blit(score_text, (10, 10))
+            self.screen.blit(lives_text, (10, 45))
+            timer_text = self.font.render(f"Время: {time_left / 1000:.1f}", True, (255, 255, 255))
+            self.screen.blit(timer_text, timer_text.get_rect(topright=(WIDTH - 10, 10)))
             pygame.display.flip()
             self.clock.tick(FPS)
-        pygame.quit()
-        sys.exit()
+
 
 class Enemy(pygame.sprite.Sprite):
-    def __init__(self,enemies_group):
+    def __init__(self, enemies_group):
         super().__init__()
         self.enemies_group = enemies_group
+        self.passed = False   # станет True, когда фура уедет за нижний край
         self.original = load_bigcar(r"C:\Users\User\Pictures\сам соханил\фура.png")
         self.image = pygame.transform.rotate(self.original, 90)
         self.rect = self.image.get_rect()
@@ -171,13 +269,17 @@ class Enemy(pygame.sprite.Sprite):
             self.rect.x = random.randint(0, WIDTH - self.rect.width)
             self.rect.y = random.randint(-250, -100)
             self.speed = random.randint(2, 6)
-            collisions = [sprite for sprite in self.enemies_group if sprite != self and self.rect.colliderect(sprite.rect)]      
+            collisions = [sprite for sprite in self.enemies_group
+                          if sprite != self and self.rect.colliderect(sprite.rect)]
             if not collisions:
                 break
+
     def update(self):
         self.rect.y += self.speed
         if self.rect.top > HEIGHT:
+            self.passed = True
             self.reset_position()
+
 
 if __name__ == "__main__":
     Game().run()
